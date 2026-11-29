@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Focus list</title>
+<style>
+:root{--bg:#f3f5f7;--surface:#fff;--ink:#16202b;--muted:#5d6b79;--line:#d9dfe5;--accent:#1f5eff;--accent-ink:#fff;--hot:#d6420f;--ok:#1d8a5a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f161d;--surface:#18222c;--ink:#e8edf2;--muted:#93a1af;--line:#2b3846;--accent:#6b97ff;--accent-ink:#0b1220;--hot:#ff7a4d;--ok:#4cc58d}}
+:root[data-theme="dark"]{--bg:#0f161d;--surface:#18222c;--ink:#e8edf2;--muted:#93a1af;--line:#2b3846;--accent:#6b97ff;--accent-ink:#0b1220;--hot:#ff7a4d;--ok:#4cc58d}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.9rem;margin:8px 0 2px;letter-spacing:-.02em}
+.sub{color:var(--muted);margin:0 0 16px}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+.count{font-size:.9rem;color:var(--muted);margin:6px 0 18px}
+.focus{background:var(--ink);color:var(--bg);border-radius:14px;padding:20px;margin-bottom:22px}
+.focus small{opacity:.7}
+.focus h2{font-size:1.4rem;margin:4px 0 14px;line-height:1.25}
+.timer{font-size:2.6rem;font-weight:700;font-variant-numeric:tabular-nums;margin:0 0 12px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 14px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.focus button{border-color:transparent}
+.go{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.focus .alt{background:transparent;color:var(--bg);border:1px solid currentColor;opacity:.85}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.add{display:grid;grid-template-columns:1fr auto auto;gap:8px;margin-bottom:22px}
+input[type=text],select{font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);min-width:0}
+.add .go{grid-column:auto}
+@media (max-width:520px){.add{grid-template-columns:1fr 1fr}.add input[type=text]{grid-column:1/-1}}
+h3{font-size:1.05rem;margin:22px 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+h3 span{font-weight:400;color:var(--muted);font-size:.85rem}
+.g1 h3{color:var(--hot)}
+ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+li:last-child{border-bottom:0}
+li input{width:22px;height:22px;accent-color:var(--ok);flex:none}
+li .t{flex:1;min-width:0;overflow-wrap:anywhere}
+li.done .t{text-decoration:line-through;color:var(--muted)}
+li .m{color:var(--muted);font-size:.85rem;white-space:nowrap}
+li .x{border:0;background:none;color:var(--muted);padding:4px 8px}
+.empty{padding:12px;color:var(--muted);font-size:.95rem}
+.tips{margin-top:28px;padding:14px 16px;border-left:4px solid var(--accent);background:var(--surface);border-radius:0 10px 10px 0;font-size:.95rem}
+.tips p{margin:4px 0}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Focus list</h1>
+<p class="sub">Start small. Finish one thing. The rest gets easier.</p>
+<div class="bar" role="progressbar" aria-label="Progress"><i id="fill"></i></div>
+<div class="count" id="count"></div>
+
+<section class="focus" id="focus"></section>
+
+<div class="add">
+  <input type="text" id="txt" placeholder="Add a task (make it a small, concrete step)" maxlength="120" aria-label="New task">
+  <select id="pri" aria-label="Priority">
+    <option value="1">Do first</option>
+    <option value="2" selected>Do next</option>
+    <option value="3">If time allows</option>
+  </select>
+  <select id="min" aria-label="Time estimate">
+    <option value="10">10 min</option>
+    <option value="25" selected>25 min</option>
+    <option value="45">45 min</option>
+    <option value="90">90 min</option>
+  </select>
+  <button class="go" id="addBtn">Add task</button>
+</div>
+
+<div id="lists"></div>
+
+<section class="tips">
+  <p><strong>When you can’t start:</strong> shrink the task until it feels almost silly, then run the 10-minute timer. You’re allowed to stop afterward.</p>
+  <p>Put your phone out of reach, close extra tabs, and work on one task at a time.</p>
+</section>
+</main>
+
+<script>
+(function(){
+  var KEY='focus-list-v1', tasks=[], timer=null, left=0, running=false;
+  var seed=[
+    {id:1,t:'Pick the one task I’ve been avoiding and write its first step',p:1,m:10,done:false},
+    {id:2,t:'Reply to the most important message',p:1,m:10,done:false},
+    {id:3,t:'Work on my top project for one focused block',p:2,m:45,done:false},
+    {id:4,t:'Tidy my desk and inbox',p:3,m:25,done:false}
+  ];
+  try{var s=localStorage.getItem(KEY);tasks=s?JSON.parse(s):seed;}catch(e){tasks=seed;}
+  if(!Array.isArray(tasks))tasks=seed;
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(tasks));}catch(e){}}
+  function $(i){return document.getElementById(i);}
+  function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+  function next(){return tasks.filter(function(t){return!t.done;}).sort(function(a,b){return a.p-b.p||a.m-b.m;})[0];}
+  function fmt(n){var m=Math.floor(n/60),s=n%60;return (m<10?'0':'')+m+':'+(s<10?'0':'')+s;}
+  function stop(){clearInterval(timer);timer=null;running=false;}
+  function renderFocus(){
+    var t=next(),f=$('focus');
+    if(!t){stop();f.innerHTML='<small>All done</small><h2>Nothing left on your list. Nice work.</h2>';return;}
+    f.innerHTML='<small>Start here</small><h2>'+esc(t.t)+'</h2>'+
+      '<div class="timer" id="clock">'+fmt(running?left:600)+'</div>'+
+      '<div class="row"><button class="go" id="start">'+(running?'Pause':'Start 10 minutes')+'</button>'+
+      '<button class="alt" id="done">Mark done</button></div>';
+    $('start').onclick=function(){
+      if(running){stop();renderFocus();return;}
+      if(!left||left<=0)left=600;
+      running=true;
+      timer=setInterval(function(){
+        left--;var c=$('clock');if(c)c.textContent=fmt(Math.max(left,0));
+        if(left<=0){stop();left=0;var c2=$('clock');if(c2)c2.textContent='Time. Keep going or take a break.';}
+      },1000);
+      renderFocus();
+    };
+    $('done').onclick=function(){stop();left=0;t.done=true;save();render();};
+  }
+  var names={1:'Do first',2:'Do next',3:'If time allows'};
+  function render(){
+    var h='';
+    [1,2,3].forEach(function(p){
+      var items=tasks.filter(function(t){return t.p===p;}).sort(function(a,b){return a.done-b.done;});
+      h+='<div class="g'+p+'"><h3>'+names[p]+'<span>'+items.filter(function(t){return!t.done;}).length+' left</span></h3><ul>';
+      if(!items.length)h+='<li class="empty">No tasks here yet.</li>';
+      items.forEach(function(t){
+        h+='<li class="'+(t.done?'done':'')+'"><input type="checkbox" data-c="'+t.id+'" '+(t.done?'checked':'')+' aria-label="Done"><span class="t">'+esc(t.t)+'</span><span class="m">'+t.m+' min</span><button class="x" data-x="'+t.id+'" aria-label="Delete task">✕</button></li>';
+      });
+      h+='</ul></div>';
+    });
+    $('lists').innerHTML=h;
+    var d=tasks.filter(function(t){return t.done;}).length;
+    $('fill').style.width=(tasks.length?d/tasks.length*100:0)+'%';
+    $('count').textContent=d+' of '+tasks.length+' done';
+    renderFocus();
+  }
+  $('lists').onclick=function(e){
+    var c=e.target.getAttribute('data-c'),x=e.target.getAttribute('data-x');
+    if(c){tasks.forEach(function(t){if(t.id==c)t.done=e.target.checked;});save();render();}
+    if(x){tasks=tasks.filter(function(t){return t.id!=x;});save();render();}
+  };
+  function add(){
+    var v=$('txt').value.trim();if(!v)return;
+    tasks.push({id:Date.now(),t:v,p:+$('pri').value,m:+$('min').value,done:false});
+    $('txt').value='';save();render();$('txt').focus();
+  }
+  $('addBtn').onclick=add;
+  $('txt').onkeydown=function(e){if(e.key==='Enter')add();};
+  render();
+})();
+</script>
+</body>
+</html>
